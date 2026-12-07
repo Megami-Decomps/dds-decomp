@@ -1372,20 +1372,6 @@ s32 fldRoomContainsPoint(f32 *point, s32 room) {
     return 1;
 }
 
-#ifdef NON_MATCHING
-#include "common.h"
-#include "scr.h"
-#include "evt_world.h"
-#include "dds3_world_primary.h"
-#include "fld_room_state.h"
-
-
-extern FldRoomState fldEveHitTable[];
-extern s32 gFldEveRngIdx;
-extern s32 gFldEveRngIdx_N;
-extern s32 gFldEveRngIdx_T;
-extern s32 fldTriggeredSavePointValue;
-
 /* Start a room trigger's named event script unless it is already running,
  * and record it: its task in the room's task handle, the room as the one
  * triggered, and by the room's mode the triggered NPC (mode 1) and item box
@@ -1393,29 +1379,33 @@ extern s32 fldTriggeredSavePointValue;
  * not. Returns the task, or -1 when the script was already running.
  * Upstream: INCLUDE_ASM in DDS1's game/code_00138C30 and DDS2's
  * game/code_0013B818. */
-s32 fldStartRoomEventTask(const char *name, s32 room) {
-    FldRoomState *record;
+extern s32 fldTriggeredSavePointValue;
+s32 fldStartRoomEventTask(const char *name, s32 room)
+{
     s32 task;
+    scrProcessWork_s *proc;
 
-    if (scrSearchScriptName(name) != NULL) {
-        return -1;
-    }
-    task = evtStartSceneResourceTask(dds3GetActiveScene(), name);
-    record = &fldEveHitTable[room];
-    fldRoomTaskHandles[room] = task;
-    gFldEveRngIdx_T = record->mode == 2 ? room : -1;
-    gFldEveRngIdx_N = record->mode == 1 ? room : -1;
-    gFldEveRngIdx = room;
-    if (record->mode == 3) {
-        fldTriggeredSavePointValue = record->savePointValue;
-    } else {
+    proc = scrSearchScriptName(name);
+    if (proc == NULL)
+    {
+        s32 mode;
+        task = evtStartSceneResourceTask(dds3GetActiveScene(), name);
+        fldRoomTaskHandles[room] = task;
         fldTriggeredSavePointValue = -1;
+        mode = (*(fldEveHitTable + room)).mode;
+        gFldEveRngIdx = room;
+        gFldEveRngIdx_N = (mode == 1) ? room : -1;
+        gFldEveRngIdx_T = (mode == 2) ? room : -1;
+        if (mode == 3)
+        {
+            fldTriggeredSavePointValue = fldEveHitTable[room].savePointValue;
+        }
+        return task;
     }
-    return task;
+    return -1;
 }
-#else
-INCLUDE_ASM(const s32, "game/code_00138C30", fldStartRoomEventTask);
-#endif
+
+
 
 s32 fldEveHit_ScriptEnd(char *flag, u32 slot) {
     fldRoomTaskHandles[slot] = NULL;
